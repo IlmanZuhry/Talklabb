@@ -1708,9 +1708,9 @@ $practiceScripts = [
       ];
 
       const tingkatKesulitan = [
-        { nama: "Pemula", jumlah: 8, persiapan: 20, jawab: 45, deskripsi: "8 pertanyaan, persiapan 20 detik, menjawab 45 detik." },
-        { nama: "Menengah", jumlah: 8, persiapan: 15, jawab: 60, deskripsi: "8 pertanyaan, persiapan 15 detik, menjawab 60 detik." },
-        { nama: "Lanjutan", jumlah: 8, persiapan: 10, jawab: 90, deskripsi: "8 pertanyaan, persiapan 10 detik, menjawab 90 detik." }
+        { nama: "Pemula", jumlah: 3, persiapan: 30, jawab: 45, deskripsi: "3 pertanyaan, persiapan 30 detik, menjawab 45 detik." },
+        { nama: "Menengah", jumlah: 5, persiapan: 15, jawab: 60, deskripsi: "5 pertanyaan, persiapan 15 detik, menjawab 60 detik." },
+        { nama: "Lanjutan", jumlah: 8, persiapan: 8, jawab: 90, deskripsi: "8 pertanyaan, persiapan 8 detik, menjawab 90 detik." }
       ];
 
       function TantanganPercakapan() {
@@ -1730,6 +1730,7 @@ $practiceScripts = [
         const [transitionCountdown, setTransitionCountdown] = useState(3);
         const [stepCountdown, setStepCountdown] = useState(0);
         const [lastDuration, setLastDuration] = useState(0);
+        const [setupMessage, setSetupMessage] = useState("");
 
         const recorderRef = useRef(null);
         const streamRef = useRef(null);
@@ -1751,10 +1752,25 @@ $practiceScripts = [
           return `${mins}:${secs}`;
         };
 
-        const startSimulationFlow = () => {
+        const startSimulationFlow = async () => {
           const daftar = modeCepat
             ? [...simulasiPercakapan.flatMap(s => s.pertanyaan.map(t => ({ teks: t, asal: s.nama })))].sort(() => Math.random() - 0.5).slice(0, 5)
-            : simulasi.pertanyaan.map(t => ({ teks: t, asal: simulasi.nama }));
+            : simulasi.pertanyaan.slice(0, level.jumlah).map(t => ({ teks: t, asal: simulasi.nama }));
+
+          setSetupMessage("");
+          allAudioChunksRef.current = [];
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            fullStreamRef.current = stream;
+            const preferredMime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+            const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : {});
+            recorder.ondataavailable = e => { if (e.data.size > 0) allAudioChunksRef.current.push(e.data); };
+            fullRecorderRef.current = recorder;
+            recorder.start();
+          } catch (error) {
+            setSetupMessage("Mikrofon harus diizinkan sebelum simulasi dimulai. Periksa izin browser lalu coba lagi.");
+            return;
+          }
           
           setPertanyaan(daftar);
           setNomor(0);
@@ -1769,7 +1785,7 @@ $practiceScripts = [
             setTransitionCountdown(prev => {
               if (prev <= 1) {
                 clearInterval(interval);
-                mulaiTantangan(daftar);
+                mulaiTantangan();
                 return 0;
               }
               return prev - 1;
@@ -1777,20 +1793,7 @@ $practiceScripts = [
           }, 1000);
         };
 
-        async function mulaiTantangan(daftar) {
-          allAudioChunksRef.current = [];
-          try {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-              fullStreamRef.current = stream;
-              const preferredMime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
-              const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : {});
-              recorder.ondataavailable = e => { if (e.data.size > 0) allAudioChunksRef.current.push(e.data); };
-              fullRecorderRef.current = recorder;
-              recorder.start();
-            }
-          } catch (e) {}
-
+        function mulaiTantangan() {
           setView("ACTIVE");
           setFase("persiapan");
           setSisaWaktu(modeCepat ? 5 : level.persiapan);
@@ -1810,27 +1813,12 @@ $practiceScripts = [
           return () => clearTimeout(id);
         }, [view, fase, sisaWaktu]);
 
-        async function mulaiMenjawab() {
-          try {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-              streamRef.current = stream;
-              const recorder = new MediaRecorder(stream);
-              recorder.onstop = () => { if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop()); };
-              recorderRef.current = recorder;
-              recorder.start();
-            }
-            setFase("menjawab");
-            setSisaWaktu(modeCepat ? 30 : level.jawab);
-          } catch (e) {
-            setFase("menjawab");
-            setSisaWaktu(modeCepat ? 30 : level.jawab);
-          }
+        function mulaiMenjawab() {
+          setFase("menjawab");
+          setSisaWaktu(modeCepat ? 30 : level.jawab);
         }
 
         function selesaiMenjawab(otomatis = false) {
-          if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
-          
           const target = modeCepat ? 30 : level.jawab;
           const durasi = otomatis ? target : Math.max(target - sisaWaktu, 1);
           setDurasiJawaban(curr => [...curr, durasi]);
@@ -1841,7 +1829,7 @@ $practiceScripts = [
             setView("RESULT");
           } else {
             setFase("jawaban");
-            setStepCountdown(3);
+            setStepCountdown(1);
             const interval = setInterval(() => {
               setStepCountdown(prev => {
                 if (prev <= 1) {
@@ -1873,7 +1861,7 @@ $practiceScripts = [
           formData.append("prep_seconds", currentRules.persiapan);
           formData.append("speak_seconds", currentRules.jawab);
           formData.append("actual_seconds", waktuTotal);
-          formData.append("score", Math.round(progres));
+          formData.append("score", 0);
           formData.append("completed", 1);
           if (allAudioChunksRef.current.length > 0) {
             formData.append("audio", new Blob(allAudioChunksRef.current, { type: "audio/webm" }), "challenge.webm");
@@ -1949,7 +1937,7 @@ $practiceScripts = [
                 <div className="h-full bg-[#d2a06b] transition-all duration-500" style={{ width: `${progres}%` }}></div>
               </div>
 
-              <main className="flex-1 flex gap-8 p-12 overflow-hidden" style={{ width: '100%', marginLeft: 0 }}>
+              <main className="flex-1 flex gap-8 p-6 md:p-10 overflow-hidden" style={{ width: '100%', marginLeft: 0 }}>
                 <div className="flex-1 flex flex-col items-center justify-center">
                   {fase === "jawaban" ? (
                     <div className="text-center animate-in fade-in zoom-in duration-300">
@@ -1984,7 +1972,8 @@ $practiceScripts = [
                   )}
                 </div>
 
-                <aside className="w-80 space-y-6">
+                {fase === "persiapan" && (
+                <aside className="hidden xl:block w-72 space-y-6">
                   <div className="simulation-sidebar">
                     <h4><span>💡</span> Tips Menjawab</h4>
                     <div className="space-y-4">
@@ -2005,6 +1994,7 @@ $practiceScripts = [
                     </div>
                   </div>
                 </aside>
+                )}
               </main>
 
               <div className="bg-white border-t border-slate-100 p-8 flex justify-center gap-4">
@@ -2024,7 +2014,7 @@ $practiceScripts = [
                   <h2 className="text-4xl font-black tracking-tight mb-2">🎉 Simulasi Selesai!</h2>
                   <p className="text-lg font-bold text-[#667085] mb-8">Luar biasa! Kamu telah menyelesaikan tantangan {simulasi.nama}.</p>
                   
-                  <div className="flex items-center justify-center gap-4 mb-10">
+                  <div className="hidden flex items-center justify-center gap-4 mb-10">
                     <div className="xp-badge"><span>✨</span> +120 XP</div>
                     <div className="xp-badge" style={{ background: '#ecfdf3', borderColor: '#abefc6', color: '#027a48' }}><span>🔥</span> Streak 7 Hari</div>
                   </div>
@@ -2047,21 +2037,14 @@ $practiceScripts = [
                         </div>
                         <div className="score-item border-none bg-white p-4 rounded-2xl shadow-sm text-center">
                           <span className="text-[10px] uppercase font-black text-[#667085]">Status</span>
-                          <strong className="text-xl text-[#027a48]">Lulus</strong>
+                          <strong className="text-xl text-[#027a48]">Selesai</strong>
                         </div>
                       </div>
                     </div>
                     
-                    <div className="streak-card flex flex-col justify-center items-center shadow-xl shadow-[#10204f]/20">
-                      <div className="text-sm font-black text-[#d2a06b] mb-4 uppercase tracking-widest">Level Speaking</div>
-                      <div className="relative h-24 w-24 flex items-center justify-center mb-4">
-                        <svg className="absolute inset-0 h-full w-full -rotate-90">
-                          <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.1)" strokeWidth="8" fill="none" />
-                          <circle cx="48" cy="48" r="40" stroke="#d2a06b" strokeWidth="8" fill="none" strokeDasharray="251.2" strokeDashoffset={251.2 - (251.2 * 0.68)} strokeLinecap="round" />
-                        </svg>
-                        <span className="text-2xl font-black">68%</span>
-                      </div>
-                      <div className="bg-[#d2a06b] px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">+8% Naik</div>
+                    <div className="rounded-[32px] bg-[#10204f] p-8 text-left text-white shadow-xl shadow-[#10204f]/20">
+                      <div className="text-sm font-black text-[#d2a06b] mb-4 uppercase tracking-widest">Evaluasi Mandiri</div>
+                      <p className="text-sm font-semibold leading-6 text-white/75">Dengarkan ulang rekamanmu untuk menilai struktur jawaban, kejelasan suara, dan ketenangan saat menjawab.</p>
                     </div>
                   </div>
 
@@ -2212,9 +2195,9 @@ $practiceScripts = [
     ];
 
     const cameraDurations = [
-      { label: "1 minute", seconds: 60 },
-      { label: "3 minutes", seconds: 180 },
-      { label: "5 minutes", seconds: 300 }
+      { label: "1 menit", seconds: 60 },
+      { label: "3 menit", seconds: 180 },
+      { label: "5 menit", seconds: 300 }
     ];
 
     const cameraHistoryFromDB = <?= json_encode($cameraHistory, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
@@ -2222,23 +2205,23 @@ $practiceScripts = [
 
     const simulationModes = [
       {
-        name: "Presentation",
+        name: "Presentasi",
         objective: "Sampaikan ide utama dengan pembuka, tiga poin, dan penutup yang jelas.",
-        tip: "Gunakan gesture tangan saat berpindah poin."
+        tip: "Gunakan gestur tangan saat berpindah poin."
       },
       {
-        name: "Interview",
+        name: "Wawancara",
         objective: "Jawab dengan struktur singkat: situasi, tindakan, dan hasil.",
         tip: "Tatap kamera seperti sedang melihat pewawancara."
       },
       {
-        name: "MC Opening",
-        objective: "Buka acara dengan salam, perkenalan, and energi yang ramah.",
+        name: "Pembukaan MC",
+        objective: "Buka acara dengan salam, perkenalan, dan energi yang ramah.",
         tip: "Mulai dengan senyum dan intonasi naik di kalimat pembuka."
       }
     ];
 
-    const focusItems = ["Eye contact", "Facial expression", "Body language", "Confidence"];
+    const focusItems = ["Kontak mata", "Ekspresi wajah", "Bahasa tubuh", "Kepercayaan diri"];
 
     function formatCameraTime(seconds) {
       const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
@@ -2255,10 +2238,13 @@ $practiceScripts = [
       const timerRef = useRefC(null);
       const elapsedRef = useRefC(0);
       const recordedBlobRef = useRefC(null);
+      const processedStreamRef = useRefC(null);
+      const frameRequestRef = useRefC(null);
 
       const [selectedDuration, setSelectedDuration] = useSt(60);
       const [topic, setTopic] = useSt(cameraTopics[0]);
       const [isRecording, setIsRecording] = useSt(false);
+      const [shouldFlipCamera, setShouldFlipCamera] = useSt(true);
       const [elapsed, setElapsed] = useSt(0);
       const [recordedUrl, setRecordedUrl] = useSt("");
       const [statusMessage, setStatusMessage] = useSt("Camera dan microphone akan aktif saat latihan dimulai.");
@@ -2289,7 +2275,9 @@ $practiceScripts = [
 
       const remainingTime = Math.max(selectedDuration - elapsed, 0);
       const progress = Math.min((elapsed / selectedDuration) * 100, 100);
-      const recordingStatus = isRecording ? "RECORDING" : recordedUrl ? "FINISHED" : "READY";
+      const recordingStatus = isRecording ? "SEDANG MEREKAM" : recordedUrl ? "SELESAI" : cameraReady ? "KAMERA SIAP" : "SIAP";
+      const practiceStep = recordedUrl ? 3 : (cameraReady || isRecording ? 2 : 1);
+      const practiceStepLabel = recordedUrl ? "Tinjau hasil" : (cameraReady || isRecording ? "Rekam latihan" : "Siapkan latihan");
       const speakingTip = isRecording
         ? activeMode.tip
         : "Siapkan posisi kamera sejajar mata dan pastikan bahu terlihat natural.";
@@ -2309,11 +2297,90 @@ $practiceScripts = [
         }
       };
 
+      const cameraConstraints = {
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: 16 / 9 }
+        },
+        audio: true
+      };
+
+      const startPreview = async () => {
+        if (streamRef.current) return;
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(cameraConstraints);
+          attachStream(stream);
+          const portraitScreen = window.innerHeight > window.innerWidth;
+          setStatusMessage(portraitScreen
+            ? "Kamera siap. Putar perangkat ke posisi horizontal agar wajah dan gestur terlihat lebih jelas."
+            : "Kamera siap. Periksa posisi wajah, bahu, dan pencahayaan sebelum mulai merekam.");
+        } catch (error) {
+          setStatusMessage("Camera atau microphone tidak bisa diakses. Periksa izin browser.");
+        }
+      };
+
+      const createUnmirroredRecordingStream = async (stream) => {
+        const preview = liveVideoRef.current;
+        const videoTrack = stream.getVideoTracks()[0];
+        if (!preview || !videoTrack || !HTMLCanvasElement.prototype.captureStream) return stream;
+
+        try {
+          await preview.play();
+          const settings = videoTrack.getSettings();
+          const width = preview.videoWidth || settings.width || 1280;
+          const height = preview.videoHeight || settings.height || 720;
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const context = canvas.getContext("2d");
+          if (!context) return stream;
+
+          const drawFrame = () => {
+            context.save();
+            if (shouldFlipCamera) {
+              context.setTransform(-1, 0, 0, 1, width, 0);
+            } else {
+              context.setTransform(1, 0, 0, 1, 0, 0);
+            }
+            context.drawImage(preview, 0, 0, width, height);
+            context.restore();
+            frameRequestRef.current = requestAnimationFrame(drawFrame);
+          };
+          drawFrame();
+
+          const canvasStream = canvas.captureStream(30);
+          const recordingStream = new MediaStream([
+            ...canvasStream.getVideoTracks(),
+            ...stream.getAudioTracks()
+          ]);
+          processedStreamRef.current = canvasStream;
+          return recordingStream;
+        } catch (error) {
+          return stream;
+        }
+      };
+
+      const stopProcessedStream = () => {
+        if (frameRequestRef.current) {
+          cancelAnimationFrame(frameRequestRef.current);
+          frameRequestRef.current = null;
+        }
+        if (processedStreamRef.current) {
+          processedStreamRef.current.getTracks().forEach((track) => track.stop());
+          processedStreamRef.current = null;
+        }
+      };
+
       const stopTracks = () => {
+        stopProcessedStream();
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
         }
+        if (liveVideoRef.current) liveVideoRef.current.srcObject = null;
         setCameraReady(false);
         setMicReady(false);
       };
@@ -2332,8 +2399,11 @@ $practiceScripts = [
 
       const startRecording = async () => {
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-          attachStream(stream);
+          let stream = streamRef.current;
+          if (!stream) {
+            stream = await navigator.mediaDevices.getUserMedia(cameraConstraints);
+            attachStream(stream);
+          }
           chunksRef.current = [];
           recordedBlobRef.current = null;
           setRecordedUrl("");
@@ -2348,7 +2418,8 @@ $practiceScripts = [
             : MediaRecorder.isTypeSupported("video/webm")
               ? "video/webm"
               : "";
-          const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+          const recordingStream = await createUnmirroredRecordingStream(stream);
+          const recorder = preferredMime ? new MediaRecorder(recordingStream, { mimeType: preferredMime }) : new MediaRecorder(recordingStream);
           mediaRecorderRef.current = recorder;
 
           recorder.ondataavailable = (event) => {
@@ -2360,6 +2431,7 @@ $practiceScripts = [
             recordedBlobRef.current = blob;
             const videoUrl = URL.createObjectURL(blob);
             setRecordedUrl(videoUrl);
+            stopProcessedStream();
             stopTracks();
             setStatusMessage("Recording selesai. Simpan riwayat untuk menyimpan video ke server.");
           };
@@ -2381,7 +2453,7 @@ $practiceScripts = [
         }
       };
 
-      const saveCameraPractice = async () => {
+      const saveCameraPractice = async (sendToMentor = false) => {
         if (!recordedBlobRef.current) {
           setStatusMessage("Belum ada rekaman video yang bisa disimpan.");
           return;
@@ -2425,11 +2497,30 @@ $practiceScripts = [
             confidence: data.item.simulation_mode || "Practice"
           };
           setHistory((current) => [newItem, ...current]);
-          setStatusMessage(data.message + " Klik 'Kirim ke Mentor' untuk penilaian.");
+          if (!sendToMentor) {
+            setStatusMessage(data.message);
+            return;
+          }
+
+          setStatusMessage("Menyimpan berhasil. Mengirim latihan ke mentor...");
+          const submitForm = new FormData();
+          submitForm.append("action", "submit_to_mentor");
+          submitForm.append("practice_history_id", data.practice_history_id);
+          submitForm.append("feature_type", "camera");
+          const submitResponse = await fetch("Latihan.php", { method: "POST", body: submitForm });
+          const submitData = await submitResponse.json();
+          if (!submitData.status) {
+            setStatusMessage(submitData.message || "Rekaman tersimpan, tetapi gagal dikirim ke mentor.");
+            return;
+          }
+
+          setIsSubmitted(true);
+          setStatusMessage(submitData.message);
         } catch (error) {
-          setStatusMessage("Terjadi kesalahan saat menyimpan riwayat camera practice.");
+          setStatusMessage(sendToMentor ? "Rekaman mungkin sudah tersimpan, tetapi pengiriman ke mentor gagal." : "Terjadi kesalahan saat menyimpan riwayat camera practice.");
+        } finally {
+          setIsSaving(false);
         }
-        setIsSaving(false);
       };
 
       const submitToMentor = async () => {
@@ -2465,6 +2556,14 @@ $practiceScripts = [
         }
       };
 
+      const saveAndSubmitCameraPractice = async () => {
+        if (isSaved && practiceHistoryId) {
+          await submitToMentor();
+          return;
+        }
+        await saveCameraPractice(true);
+      };
+
       const replayVideo = (videoUrl) => {
         if (!videoUrl) return;
         setRecordedUrl(videoUrl);
@@ -2479,9 +2578,10 @@ $practiceScripts = [
       }, []);
 
       const instruction = useMem(() => {
-        if (isRecording) return "Bicara menghadap kamera, jaga gestur tetap natural, and gunakan jeda yang jelas.";
-        return "Pilih durasi dan topik, lalu mulai recording untuk melatih ekspresi, eye contact, and body language.";
-      }, [isRecording]);
+        if (isRecording) return "Bicara menghadap kamera, jaga gestur tetap natural, dan gunakan jeda yang jelas.";
+        if (cameraReady) return "Periksa posisi wajah dan bahu pada preview, lalu mulai rekam saat sudah siap.";
+        return "Pilih mode, topik, dan durasi. Aktifkan kamera untuk mengecek posisi sebelum merekam.";
+      }, [isRecording, cameraReady]);
 
       const toggleFocus = (item) => {
         setFocusProgress((current) => ({ ...current, [item]: !current[item] }));
@@ -2492,9 +2592,9 @@ $practiceScripts = [
           <section className="camera-card p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
               <div>
-                <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Camera Speaking Practice</div>
+                <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Langkah {practiceStep} · {practiceStepLabel}</div>
                 <h2 className="mt-2 text-3xl font-extrabold text-[#10204f]">Latihan dengan webcam</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Latih ekspresi, eye contact, body language, and confidence langsung dari browser.</p>
+                <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Rekam latihan horizontal untuk mengecek ekspresi, kontak mata, dan bahasa tubuhmu.</p>
               </div>
               <div className="flex flex-wrap gap-3">
                 {cameraMentorInfo && <div className="camera-status-pill live">Mentor: {cameraMentorInfo.name}</div>}
@@ -2513,28 +2613,28 @@ $practiceScripts = [
                 onClick={() => setActiveMode(mode)}
                 className={`camera-card interactive p-5 text-left transition ${activeMode.name === mode.name ? "border-[#d2a06b] bg-[#fffaf3]" : ""}`}
               >
-                <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Simulation</div>
+                <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Mode latihan</div>
                 <h3 className="mt-2 text-xl font-extrabold text-[#10204f]">{mode.name}</h3>
                 <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">{mode.objective}</p>
               </button>
             ))}
           </section>
 
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.55fr)]">
+          <section className={`grid gap-6 ${recordedUrl ? "xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.55fr)]" : ""}`}>
             <div className="camera-card overflow-hidden">
               <div className="border-b border-[#e5e7eb] p-6">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Topic Prompt</div>
+                    <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Topik latihan</div>
                     <h3 className="mt-2 text-2xl font-extrabold leading-snug text-[#10204f]">{topic}</h3>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className={`camera-status-pill ${cameraReady ? "live" : ""}`}>
                       <span className={cameraReady ? "recording-dot" : ""}></span>
-                      LIVE Camera
+                      Kamera
                     </div>
                     <div className={`camera-status-pill ${micReady ? "live" : ""}`}>
-                      Mic {micReady ? "On" : "Standby"}
+                      Mikrofon {micReady ? "siap" : "standby"}
                     </div>
                     <div className={`camera-status-pill ${isRecording ? "live" : ""}`}>
                       {isRecording && <span className="recording-dot"></span>}
@@ -2546,7 +2646,7 @@ $practiceScripts = [
 
               <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_240px]">
                 <div className={`relative overflow-hidden rounded-[18px] bg-[#10204f] transition duration-300 ${isRecording ? "recording-glow" : ""}`}>
-                  <video ref={liveVideoRef} className="aspect-video w-full bg-[#10204f] object-cover" autoPlay muted playsInline></video>
+                  <video ref={liveVideoRef} className="aspect-video w-full bg-[#10204f] object-contain" style={{ transform: shouldFlipCamera ? 'scaleX(-1)' : 'none' }} autoPlay muted playsInline></video>
                   <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-full bg-black/35 px-3 py-2 text-xs font-black uppercase tracking-wide text-white">
                     {isRecording && <span className="recording-dot"></span>}
                     {recordingStatus}
@@ -2558,13 +2658,13 @@ $practiceScripts = [
                     <span></span><span></span><span></span><span></span><span></span>
                   </div>
                   <div className="pointer-events-none absolute bottom-4 right-4 hidden rounded-full bg-black/35 px-3 py-2 text-xs font-black uppercase tracking-wide text-white sm:block">
-                    Eye Contact Practice
+                    Format horizontal 16:9
                   </div>
                 </div>
 
                 <div className="space-y-4">
                   <div className="rounded-[18px] border border-[#e5e7eb] bg-[#fbfbfd] p-5">
-                    <div className="text-sm font-extrabold text-[#667085]">Speaking Timer</div>
+                    <div className="text-sm font-extrabold text-[#667085]">Timer latihan</div>
                     <div className="mt-2 text-6xl font-black tracking-tight text-[#10204f]">{formatCameraTime(remainingTime)}</div>
                     <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#e5e7eb]">
                       <div className="h-full rounded-full bg-[#d2a06b] transition-all" style={{ width: `${progress}%` }}></div>
@@ -2573,7 +2673,7 @@ $practiceScripts = [
                   </div>
 
                   <div className="rounded-[18px] border border-[#e5e7eb] bg-[#fbfbfd] p-5">
-                    <div className="mb-3 text-sm font-extrabold text-[#667085]">Duration</div>
+                    <div className="mb-3 text-sm font-extrabold text-[#667085]">Durasi</div>
                     <div className="flex flex-wrap gap-2">
                       {cameraDurations.map((duration) => (
                         <button
@@ -2600,22 +2700,46 @@ $practiceScripts = [
 
               <div className="flex flex-col gap-4 border-t border-[#e5e7eb] p-6 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Instruction</div>
+                  <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Langkah latihan</div>
                   <p className="mt-1 max-w-2xl text-sm font-semibold leading-6 text-[#667085]">{instruction}</p>
                   <div className="mt-3 grid gap-2 md:grid-cols-2">
                     <div className="rounded-2xl bg-[#f8fafc] px-4 py-3 text-sm font-bold text-[#344054] ring-1 ring-[#e5e7eb]">
-                      Objective: {activeMode.objective}
+                      Tujuan: {activeMode.objective}
                     </div>
                     <div className="rounded-2xl bg-[#fffaf3] px-4 py-3 text-sm font-bold text-[#7c4a12] ring-1 ring-[#f2d7b8]">
-                      Tip: {speakingTip}
+                      Tips: {speakingTip}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-3">
+                <div className="hidden flex-wrap gap-3">
                   <button type="button" className="camera-btn btn-primary-camera start-recording-cta" onClick={startRecording} disabled={isRecording}>Start Recording</button>
                   <button type="button" className="camera-btn btn-danger-camera" onClick={stopRecording} disabled={!isRecording}>Stop Recording</button>
                   <button type="button" className="camera-btn btn-primary-camera" onClick={saveCameraPractice} disabled={!recordedUrl || isRecording || isSaving || isSaved} style={{ background: '#10204f' }}>💾 Simpan Riwayat</button>
                   <button type="button" className="camera-btn btn-primary-camera" onClick={submitToMentor} disabled={!isSaved || isSubmitted} style={{ background: '#027a48' }}>📤 Kirim ke Mentor</button>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {!cameraReady && !recordedUrl && (
+                    <button type="button" className="camera-btn btn-primary-camera start-recording-cta" onClick={startPreview}>Aktifkan Kamera</button>
+                  )}
+                  {cameraReady && !isRecording && !recordedUrl && (
+                    <>
+                      <button type="button" className="camera-btn btn-muted-camera" onClick={() => setShouldFlipCamera((current) => !current)}>
+                        {shouldFlipCamera ? 'Gunakan Tampilan Asli' : 'Balik Tampilan'}
+                      </button>
+                      <button type="button" className="camera-btn btn-primary-camera start-recording-cta" onClick={startRecording}>Mulai Rekam</button>
+                    </>
+                  )}
+                  {isRecording && (
+                    <button type="button" className="camera-btn btn-danger-camera" onClick={stopRecording}>Selesai Rekam</button>
+                  )}
+                  {recordedUrl && !isRecording && (
+                    <>
+                      <button type="button" className="camera-btn btn-muted-camera" onClick={startRecording}>Rekam Ulang</button>
+                      <button type="button" className="camera-btn btn-primary-camera" onClick={saveAndSubmitCameraPractice} disabled={isSaving || isSubmitted} style={{ background: '#027a48' }}>
+                        {isSaving ? 'Menyimpan...' : isSubmitted ? '✓ Terkirim ke Mentor' : 'Simpan & Kirim ke Mentor'}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2628,12 +2752,14 @@ $practiceScripts = [
             </div>
 
             <aside className="space-y-6">
+              {recordedUrl && (
+                <>
               <div className="camera-card p-6">
                 <h2 className="text-2xl font-extrabold text-[#10204f]">Replay Result</h2>
                 <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">{recordedUrl ? "Putar ulang hasil rekaman terakhir." : "Hasil recording akan muncul di sini."}</p>
                 <div className="mt-5 overflow-hidden rounded-[18px] bg-[#10204f]">
                   {recordedUrl ? (
-                    <video ref={replayVideoRef} className="aspect-video w-full object-cover" src={recordedUrl} controls></video>
+                    <video ref={replayVideoRef} className="aspect-video w-full object-contain" src={recordedUrl} controls></video>
                   ) : (
                     <div className="flex aspect-video items-center justify-center text-sm font-bold text-white/75">Hasil recording akan muncul di sini</div>
                   )}
@@ -2641,7 +2767,8 @@ $practiceScripts = [
               </div>
 
               <div className="camera-card p-6">
-                <h2 className="text-2xl font-extrabold text-[#10204f]">Practice Focus</h2>
+                <h2 className="text-2xl font-extrabold text-[#10204f]">Checklist Evaluasi Mandiri</h2>
+                <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Tandai setelah melihat ulang rekamanmu. Checklist ini bukan penilaian otomatis.</p>
                 <div className="mt-4 grid gap-3">
                   {focusItems.map((item) => (
                     <button
@@ -2657,20 +2784,13 @@ $practiceScripts = [
                       }`}
                     >
                       <span>{item}</span>
-                      <span>{focusProgress[item] ? "Completed" : isRecording ? "Active" : "Ready"}</span>
+                      <span>{focusProgress[item] ? "Ditandai" : "Belum dicek"}</span>
                     </button>
                   ))}
                 </div>
               </div>
-
-              <div className="camera-card p-6">
-                <h2 className="text-2xl font-extrabold text-[#10204f]">Daily Challenge</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Selesaikan 1 rekaman camera practice hari ini untuk mendapatkan 120 XP.</p>
-                <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#e5e7eb]">
-                  <div className="h-full w-[68%] rounded-full bg-[#d2a06b]"></div>
-                </div>
-                <div className="mt-3 text-sm font-black text-[#d2a06b]">68% menuju target harian</div>
-              </div>
+                </>
+              )}
             </aside>
           </section>
 
@@ -3020,23 +3140,24 @@ $practiceScripts = [
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
-                    {/* Performance Summary */}
+                    {/* Session recap: quality assessment is provided by a mentor after submission. */}
                     <div className="p-6 rounded-3xl bg-[#f8fafc] border border-[#eef2f7]">
-                      <div className="topic-label mb-4">Ringkasan Performa</div>
+                      <div className="topic-label mb-4">Evaluasi Mandiri</div>
                       <div className="space-y-4">
                         <div className="flex justify-between items-center">
                           <span className="text-sm font-bold text-[#667085]">Kelancaran</span>
-                          <span className="text-sm font-black text-[#027a48]">Sangat Baik</span>
+                          <span className="text-sm font-black text-[#10204f]">Dengarkan ulang</span>
                         </div>
                         <div className="flex justify-between items-center">
-                          <span className="text-sm font-bold text-[#667085]">Ketepatan Jeda</span>
-                          <span className="text-sm font-black text-[#027a48]">85%</span>
+                          <span className="text-sm font-bold text-[#667085]">Jeda &amp; tekanan</span>
+                          <span className="text-sm font-black text-[#10204f]">Cek dari rekaman</span>
                         </div>
                         <div className="flex justify-between items-center">
                           <span className="text-sm font-bold text-[#667085]">Intonasi</span>
-                          <span className="text-sm font-black text-[#d2a06b]">Stabil</span>
+                          <span className="text-sm font-black text-[#10204f]">Catat perbaikanmu</span>
                         </div>
                       </div>
+                      <p className="mt-5 text-xs font-bold leading-5 text-[#667085]">Penilaian detail tersedia setelah rekaman dikirim dan ditinjau mentor.</p>
                     </div>
 
                     {/* Practice Details */}
@@ -3054,7 +3175,7 @@ $practiceScripts = [
                           </div>
                           <div className="score-item border-none bg-white p-3 rounded-2xl">
                             <span className="text-[10px] uppercase font-black text-[#667085]">Status</span>
-                            <strong className="text-sm block text-[#027a48]">Lulus</strong>
+                            <strong className="text-sm block text-[#027a48]">Siap disimpan</strong>
                           </div>
                         </div>
                       </div>
