@@ -850,7 +850,21 @@ class manz{
 
 	public function submitToMentor($practiceHistoryId, $userId, $featureType = 'voice'){
 		$validTypes = ['voice', 'challenge', 'camera'];
-		if (!in_array($featureType, $validTypes)) $featureType = 'voice';
+		if (!in_array($featureType, $validTypes, true)) return false;
+
+		$historyTables = [
+			'voice' => 'practice_history',
+			'challenge' => 'speaking_challenge_history',
+			'camera' => 'camera_practice_history'
+		];
+		$ownerCheck = mysqli_prepare($this->koneksi, "SELECT 1 FROM {$historyTables[$featureType]} WHERE id = ? AND user_id = ? LIMIT 1");
+		if (!$ownerCheck) return false;
+		mysqli_stmt_bind_param($ownerCheck, "is", $practiceHistoryId, $userId);
+		mysqli_stmt_execute($ownerCheck);
+		$ownedPractice = mysqli_stmt_get_result($ownerCheck);
+		$isOwned = $ownedPractice && mysqli_num_rows($ownedPractice) === 1;
+		mysqli_stmt_close($ownerCheck);
+		if (!$isOwned) return false;
 
 		// Find mentor with matching specialty
 		$mentor = $this->getMentorBySpecialty($featureType);
@@ -1174,8 +1188,9 @@ class manz{
 	$category = trim($_POST['category'] ?? '');
 	$levelName = trim($_POST['level_name'] ?? '');
 	$duration = (int) ($_POST['duration'] ?? 0);
+	$maxAudioBytes = 25 * 1024 * 1024;
 
-	if ($topic === '' || $duration <= 0 || empty($_FILES['audio']['tmp_name'])) {
+	if ($topic === '' || $duration <= 0 || $duration > 3600 || empty($_FILES['audio']['tmp_name'])) {
 		http_response_code(400);
 		return [
 			'status' => false,
@@ -1188,6 +1203,26 @@ class manz{
 		return [
 			'status' => false,
 			'message' => 'File audio gagal diterima.'
+		];
+	}
+
+	if (!is_uploaded_file($_FILES['audio']['tmp_name']) || (int) $_FILES['audio']['size'] <= 0 || (int) $_FILES['audio']['size'] > $maxAudioBytes) {
+		http_response_code(400);
+		return [
+			'status' => false,
+			'message' => 'Ukuran file audio tidak valid. Maksimal 25 MB.'
+		];
+	}
+
+	$fileInfo = finfo_open(FILEINFO_MIME_TYPE);
+	$mimeType = $fileInfo ? finfo_file($fileInfo, $_FILES['audio']['tmp_name']) : false;
+	if ($fileInfo) finfo_close($fileInfo);
+	$allowedAudioTypes = ['audio/webm', 'video/webm'];
+	if (!in_array($mimeType, $allowedAudioTypes, true)) {
+		http_response_code(400);
+		return [
+			'status' => false,
+			'message' => 'Format audio tidak didukung. Gunakan rekaman WebM dari aplikasi.'
 		];
 	}
 
@@ -1225,6 +1260,7 @@ class manz{
 	);
 
 	if (!$saved) {
+		if (is_file($targetPath)) unlink($targetPath);
 		http_response_code(500);
 		return [
 			'status' => false,
@@ -1863,8 +1899,9 @@ public function handleSaveAiFeedback($currentUser){
 		$topic = trim($_POST['topic'] ?? '');
 		$simulationMode = trim($_POST['simulation_mode'] ?? '');
 		$duration = (int) ($_POST['duration'] ?? 0);
+		$maxVideoBytes = 100 * 1024 * 1024;
 
-		if ($topic === '' || $duration <= 0 || empty($_FILES['video']['tmp_name'])) {
+		if ($topic === '' || $duration <= 0 || $duration > 300 || empty($_FILES['video']['tmp_name'])) {
 			http_response_code(400);
 			return ['status' => false, 'message' => 'Data camera practice belum lengkap.'];
 		}
@@ -1872,6 +1909,19 @@ public function handleSaveAiFeedback($currentUser){
 		if ($_FILES['video']['error'] !== UPLOAD_ERR_OK) {
 			http_response_code(400);
 			return ['status' => false, 'message' => 'File video gagal diterima.'];
+		}
+
+		if (!is_uploaded_file($_FILES['video']['tmp_name']) || (int) $_FILES['video']['size'] <= 0 || (int) $_FILES['video']['size'] > $maxVideoBytes) {
+			http_response_code(400);
+			return ['status' => false, 'message' => 'Ukuran video tidak valid. Maksimal 100 MB.'];
+		}
+
+		$fileInfo = finfo_open(FILEINFO_MIME_TYPE);
+		$mimeType = $fileInfo ? finfo_file($fileInfo, $_FILES['video']['tmp_name']) : false;
+		if ($fileInfo) finfo_close($fileInfo);
+		if ($mimeType !== 'video/webm') {
+			http_response_code(400);
+			return ['status' => false, 'message' => 'Format video tidak didukung. Gunakan rekaman WebM dari aplikasi.'];
 		}
 
 		$uploadDir = __DIR__ . '/uploads/camera_video';
@@ -1898,6 +1948,7 @@ public function handleSaveAiFeedback($currentUser){
 		);
 
 		if (!$practiceId) {
+			if (is_file($targetPath)) unlink($targetPath);
 			http_response_code(500);
 			return ['status' => false, 'message' => 'Gagal menyimpan riwayat camera practice.'];
 		}
