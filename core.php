@@ -1216,7 +1216,7 @@ class manz{
 
 	$fileInfo = finfo_open(FILEINFO_MIME_TYPE);
 	$mimeType = $fileInfo ? finfo_file($fileInfo, $_FILES['audio']['tmp_name']) : false;
-	if ($fileInfo) finfo_close($fileInfo);
+	
 	$allowedAudioTypes = ['audio/webm', 'video/webm'];
 	if (!in_array($mimeType, $allowedAudioTypes, true)) {
 		http_response_code(400);
@@ -1918,7 +1918,7 @@ public function handleSaveAiFeedback($currentUser){
 
 		$fileInfo = finfo_open(FILEINFO_MIME_TYPE);
 		$mimeType = $fileInfo ? finfo_file($fileInfo, $_FILES['video']['tmp_name']) : false;
-		if ($fileInfo) finfo_close($fileInfo);
+		
 		if ($mimeType !== 'video/webm') {
 			http_response_code(400);
 			return ['status' => false, 'message' => 'Format video tidak didukung. Gunakan rekaman WebM dari aplikasi.'];
