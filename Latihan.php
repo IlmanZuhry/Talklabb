@@ -1731,6 +1731,7 @@ $practiceScripts = [
         const [stepCountdown, setStepCountdown] = useState(0);
         const [lastDuration, setLastDuration] = useState(0);
         const [setupMessage, setSetupMessage] = useState("");
+        const [showExitDialog, setShowExitDialog] = useState(false);
 
         const recorderRef = useRef(null);
         const streamRef = useRef(null);
@@ -1751,6 +1752,31 @@ $practiceScripts = [
           const secs = String(s % 60).padStart(2, "0");
           return `${mins}:${secs}`;
         };
+
+        const cancelSimulation = () => setShowExitDialog(true);
+
+        const confirmExitSimulation = () => {
+          setShowExitDialog(false);
+          if (fullRecorderRef.current?.state === "recording") fullRecorderRef.current.stop();
+          if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+          fullStreamRef.current?.getTracks().forEach(track => track.stop());
+          streamRef.current?.getTracks().forEach(track => track.stop());
+          setView("PREP");
+        };
+
+        const exitConfirmationModal = showExitDialog && (
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#10204f]/55 p-5 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="exit-dialog-title">
+            <div className="w-full max-w-md rounded-[28px] bg-white p-6 text-center shadow-2xl md:p-8">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#fffaf3] text-2xl text-[#d2a06b]">?</div>
+              <h2 id="exit-dialog-title" className="mt-5 text-2xl font-extrabold text-[#10204f]">Kembali ke menu?</h2>
+              <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Sesi yang sedang berjalan akan dibatalkan dan progresnya tidak disimpan.</p>
+              <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                <button type="button" className="rounded-xl border border-[#d0d5dd] px-4 py-3 text-sm font-black text-[#344054] transition hover:bg-slate-50" onClick={() => setShowExitDialog(false)}>Lanjut Latihan</button>
+                <button type="button" className="rounded-xl bg-[#10204f] px-4 py-3 text-sm font-black text-white transition hover:bg-[#1c316c]" onClick={confirmExitSimulation}>Ya, Kembali</button>
+              </div>
+            </div>
+          </div>
+        );
 
         const startSimulationFlow = async () => {
           const daftar = modeCepat
@@ -1894,7 +1920,8 @@ $practiceScripts = [
 
         if (view === "TRANSITION") {
           return (
-            <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#10204f]/95 text-white backdrop-blur-xl">
+            <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#10204f]/95 p-6 text-white backdrop-blur-xl">
+              <button type="button" className="absolute left-6 top-6 rounded-xl border border-white/20 px-4 py-2 text-sm font-black text-white transition hover:bg-white/10" onClick={cancelSimulation}>← Kembali</button>
               <div className="text-center animate-in fade-in zoom-in duration-500">
                 <div className="mb-4 text-sm font-black uppercase tracking-[0.3em] text-[#d2a06b]">Simulasi Akan Dimulai</div>
                 <div className="text-[180px] font-black leading-none">{transitionCountdown > 0 ? transitionCountdown : 'MULAI'}</div>
@@ -1903,6 +1930,7 @@ $practiceScripts = [
                   <div className="text-sm font-bold opacity-60">Level: {currentRules.nama} • {pertanyaan.length} Pertanyaan</div>
                 </div>
               </div>
+              {exitConfirmationModal}
             </div>
           );
         }
@@ -1911,25 +1939,27 @@ $practiceScripts = [
           const aktif = pertanyaan[nomor];
           return (
             <div className="fixed inset-0 z-[9999] flex flex-col bg-[#f7f7fc]">
-              <div className="flex items-center justify-between bg-white px-8 py-4 shadow-sm">
-                <div className="flex items-center gap-6">
-                  <div className="h-12 w-12 rounded-2xl bg-[#10204f] flex items-center justify-center text-white text-xl">{simulasi.personaIcon}</div>
-                  <div>
-                    <div className="text-[10px] font-black uppercase tracking-widest text-[#d2a06b]">{modeCepat ? "MODE RESPON CEPAT" : simulasi.nama}</div>
-                    <div className="text-lg font-black text-[#10204f]">{simulasi.persona}</div>
+              <div className="border-b border-slate-100 bg-white px-4 py-4 md:px-8">
+                <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <button type="button" className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-black text-[#10204f] transition hover:bg-slate-50" onClick={cancelSimulation}>← Kembali</button>
+                    <div className="h-11 w-11 rounded-2xl bg-[#10204f] flex items-center justify-center text-white text-xl">{modeCepat ? '⚡' : simulasi.personaIcon}</div>
+                    <div>
+                      <div className="text-[10px] font-black uppercase tracking-widest text-[#d2a06b]">{modeCepat ? "Mode Respon Cepat" : simulasi.nama}</div>
+                      <div className="text-base font-black text-[#10204f]">{simulasi.persona}</div>
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-8">
+                  <div className="flex items-center gap-5">
                   <div className="text-right">
-                    <div className="text-[10px] font-black text-[#667085] uppercase tracking-wider">Progres Simulasi</div>
-                    <div className="text-lg font-black text-[#10204f]">Pertanyaan {nomor + 1} <span className="text-xs opacity-40">dari {pertanyaan.length}</span></div>
-                    <div className="text-[10px] font-bold text-[#d2a06b]">{Math.round((nomor / pertanyaan.length) * 100)}% Selesai</div>
+                    <div className="text-[10px] font-black text-[#667085] uppercase tracking-wider">Progres</div>
+                    <div className="text-base font-black text-[#10204f]">{nomor + 1} <span className="text-xs opacity-40">/ {pertanyaan.length}</span></div>
                   </div>
-                  <div className="h-10 w-[2px] bg-slate-100"></div>
+                  <div className="h-9 w-px bg-slate-100"></div>
                   <div className="text-right">
                     <div className="text-[10px] font-black text-[#667085] uppercase">{fase === "persiapan" ? "Persiapan" : "Bicara"}</div>
-                    <div className={`text-4xl font-black tabular-nums ${fase === "menjawab" ? "text-red-500" : "text-[#10204f]"}`}>{formatTime(sisaWaktu)}</div>
+                    <div className={`text-3xl font-black tabular-nums ${fase === "menjawab" ? "text-red-500" : "text-[#10204f]"}`}>{formatTime(sisaWaktu)}</div>
                   </div>
+                </div>
                 </div>
               </div>
 
@@ -1937,8 +1967,8 @@ $practiceScripts = [
                 <div className="h-full bg-[#d2a06b] transition-all duration-500" style={{ width: `${progres}%` }}></div>
               </div>
 
-              <main className="flex-1 flex gap-8 p-6 md:p-10 overflow-hidden" style={{ width: '100%', marginLeft: 0 }}>
-                <div className="flex-1 flex flex-col items-center justify-center">
+              <main className="flex-1 overflow-y-auto p-5 md:p-8" style={{ width: '100%', marginLeft: 0 }}>
+                <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center">
                   {fase === "jawaban" ? (
                     <div className="text-center animate-in fade-in zoom-in duration-300">
                       <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-green-100 text-5xl text-green-600">✓</div>
@@ -1948,32 +1978,31 @@ $practiceScripts = [
                       <div className="text-6xl font-black text-[#10204f] mt-4">{stepCountdown}</div>
                     </div>
                   ) : (
-                    <div className="w-full max-w-4xl">
-                      <div className="mb-12">
+                    <div className="w-full">
+                      <div className="mb-8">
                         <div className="flex items-center gap-3 mb-4">
                           <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center text-lg">{simulasi.personaIcon}</div>
                           <span className="text-sm font-black text-[#667085] uppercase tracking-widest">{simulasi.persona}</span>
                         </div>
-                        <div className="bg-white p-10 rounded-[40px] rounded-tl-none shadow-sm border border-slate-100 relative">
-                          <div className="text-3xl font-bold text-[#10204f] leading-relaxed italic">"{aktif.teks}"</div>
+                        <div className="bg-white p-6 md:p-10 rounded-[28px] rounded-tl-none shadow-sm border border-slate-100 relative">
+                          <div className="text-2xl md:text-3xl font-bold text-[#10204f] leading-relaxed">{aktif.teks}</div>
                           <div className="absolute -left-3 top-0 w-6 h-6 bg-white border-l border-t border-slate-100 transform -rotate-45"></div>
                         </div>
                       </div>
                       
                       <div className="text-center">
-                        <div className={`inline-flex items-center gap-3 rounded-full px-8 py-4 text-sm font-black transition-all ${fase === "menjawab" ? "bg-red-50 text-red-600 animate-pulse border border-red-100 shadow-lg shadow-red-500/10" : "bg-[#fffaf3] text-[#d2a06b] border border-[#f2d7b8]"}`}>
+                        <div className={`inline-flex items-center gap-3 rounded-full px-6 py-3 text-sm font-black transition-all ${fase === "menjawab" ? "bg-red-50 text-red-600 animate-pulse border border-red-100 shadow-lg shadow-red-500/10" : "bg-[#fffaf3] text-[#d2a06b] border border-[#f2d7b8]"}`}>
                           {fase === "menjawab" ? <><span className="h-3 w-3 rounded-full bg-red-600"></span> SEDANG MEREKAM JAWABAN</> : "TAHAP PERSIAPAN"}
                         </div>
-                        <p className="mt-8 text-xl font-bold text-[#667085]">
+                        <p className="mt-5 text-base md:text-lg font-bold text-[#667085]">
                           {fase === "persiapan" ? "Gunakan waktu ini untuk menyusun poin jawaban Anda..." : "Bicaralah dengan tenang, jelas, and penuh percaya diri."}
                         </p>
                       </div>
                     </div>
                   )}
-                </div>
 
-                {fase === "persiapan" && (
-                <aside className="hidden xl:block w-72 space-y-6">
+                  {fase === "persiapan" && (
+                <aside className="mt-6 grid gap-4 md:grid-cols-2">
                   <div className="simulation-sidebar">
                     <h4><span>💡</span> Tips Menjawab</h4>
                     <div className="space-y-4">
@@ -1994,13 +2023,15 @@ $practiceScripts = [
                     </div>
                   </div>
                 </aside>
-                )}
+                  )}
+                </div>
               </main>
 
-              <div className="bg-white border-t border-slate-100 p-8 flex justify-center gap-4">
-                <button className="btn btn-muted px-10 font-black text-sm" onClick={() => { if(confirm("Batalkan simulasi? Progres tidak akan disimpan.")) { setView("PREP"); if (fullStreamRef.current) fullStreamRef.current.getTracks().forEach(t => t.stop()); } }}>Batalkan Latihan</button>
+              <div className="bg-white border-t border-slate-100 px-5 py-4 md:px-8 flex justify-center gap-4">
+                <button className="btn btn-muted px-7 font-black text-sm" onClick={cancelSimulation}>Kembali</button>
                 {fase === "menjawab" && <button className="btn btn-danger px-16 py-5 text-xl font-black shadow-xl shadow-red-500/20" onClick={() => selesaiMenjawab(false)}>Selesai Menjawab</button>}
               </div>
+              {exitConfirmationModal}
             </div>
           );
         }
@@ -2066,114 +2097,81 @@ $practiceScripts = [
         }
 
         return (
-          <div className="panel">
-            <div className="panel-title">
-              <div>
-                <h2 className="text-3xl font-black">Tantangan Bicara</h2>
-                <p>Uji kemampuan bicara spontan Anda melalui simulasi percakapan interaktif.</p>
-              </div>
-              <span className="status-pill border border-slate-200">MODE SIMULASI AKTIF</span>
-            </div>
-
-            <div className="challenge-layout mb-8">
-              <div className="control-box">
-                <div className="flex items-center justify-between mb-5">
-                  <h3 className="m-0 text-sm font-black uppercase tracking-wider text-[#667085]">Pilih Jenis Simulasi</h3>
-                  {modeCepat && <span className="rounded-full bg-[#d2a06b] px-3 py-1 text-[10px] font-black text-white">RESPON CEPAT AKTIF</span>}
+          <div className="space-y-6">
+            <section className="camera-card p-6">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Tantangan Bicara</div>
+                  <h2 className="mt-2 text-3xl font-extrabold text-[#10204f]">Latihan menjawab spontan</h2>
+                  <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-[#667085]">Pilih situasi, tentukan level, lalu jawab pertanyaan dengan mikrofon. Rekamanmu akan disimpan setelah tantangan selesai.</p>
                 </div>
-                <div className="option-grid">
-                  {simulasiPercakapan.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`option-card transition-all duration-300 ${!modeCepat && simulasi.id === item.id ? "active scale-[1.02] border-[#d2a06b] shadow-lg shadow-[#d2a06b]/10" : "hover:border-slate-300"}`}
-                      onClick={() => { setSimulasi(item); setModeCepat(false); }}
-                    >
-                      <div className="text-2xl mb-2">{item.personaIcon}</div>
-                      <strong className="text-sm font-black">{item.nama}</strong>
-                    </button>
-                  ))}
-                  <button type="button" className={`option-card transition-all duration-300 ${modeCepat ? "active scale-[1.02] border-[#d2a06b] shadow-lg shadow-[#d2a06b]/10" : "hover:border-slate-300"}`} onClick={() => setModeCepat(true)}>
-                    <div className="text-2xl mb-2">⚡</div>
-                    <strong className="text-sm font-black">Respon Cepat</strong>
+                <div className="shrink-0 whitespace-nowrap rounded-full bg-[#fffaf3] px-4 py-2 text-xs font-black uppercase tracking-wide text-[#7c4a12] ring-1 ring-[#f2d7b8]">3 langkah mudah</div>
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-3 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Pilih simulasi</div>
+                  <p className="mt-1 text-sm font-semibold text-[#667085]">Pilih situasi yang ingin kamu latih.</p>
+                </div>
+                {modeCepat && <span className="rounded-full bg-[#d2a06b] px-3 py-1.5 text-[10px] font-black text-white">RESPON CEPAT AKTIF</span>}
+              </div>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {simulasiPercakapan.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`camera-card interactive p-5 text-left transition ${!modeCepat && simulasi.id === item.id ? "border-[#d2a06b] bg-[#fffaf3]" : ""}`}
+                    onClick={() => { setSimulasi(item); setModeCepat(false); }}
+                  >
+                    <div className="text-2xl">{item.personaIcon}</div>
+                    <h3 className="mt-3 text-xl font-extrabold text-[#10204f]">{item.nama}</h3>
+                    <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">{item.deskripsi}</p>
                   </button>
-                </div>
+                ))}
+                <button type="button" className={`camera-card interactive p-5 text-left transition ${modeCepat ? "border-[#d2a06b] bg-[#fffaf3]" : ""}`} onClick={() => setModeCepat(true)}>
+                  <div className="text-2xl">⚡</div>
+                  <h3 className="mt-3 text-xl font-extrabold text-[#10204f]">Respon Cepat</h3>
+                  <p className="mt-2 text-sm font-semibold leading-6 text-[#667085]">Jawab pertanyaan acak untuk melatih spontanitas dalam waktu singkat.</p>
+                </button>
               </div>
+            </section>
 
-              <div className="space-y-6">
-                <div className="control-box">
-                  <h3 className="m-0 text-sm font-black uppercase tracking-wider text-[#667085] mb-4">Tingkat Kesulitan</h3>
-                  <div className="flex gap-3">
+            <section className="camera-card overflow-hidden">
+              <div className="space-y-6 p-6">
+                <div>
+                  <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Tantangan yang dipilih</div>
+                  <div className="mt-3 flex items-center gap-4">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#10204f] text-2xl text-white">{modeCepat ? '⚡' : simulasi.personaIcon}</div>
+                    <div>
+                      <h3 className="text-2xl font-extrabold text-[#10204f]">{modeCepat ? "Tantangan Respon Cepat" : simulasi.nama}</h3>
+                      <p className="mt-1 text-sm font-semibold leading-6 text-[#667085]">{modeCepat ? "Pertanyaan akan dipilih secara acak saat latihan dimulai." : simulasi.pesanPersona}</p>
+                    </div>
+                  </div>
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    <div className="min-w-0 rounded-2xl bg-[#f8fafc] px-3 py-3 text-center ring-1 ring-[#e5e7eb]"><span className="block text-[10px] font-black uppercase tracking-wide text-[#667085]">Soal</span><strong className="mt-1 block text-lg text-[#10204f]">{currentRules.jumlah}</strong></div>
+                    <div className="min-w-0 rounded-2xl bg-[#f8fafc] px-3 py-3 text-center ring-1 ring-[#e5e7eb]"><span className="block text-[10px] font-black uppercase tracking-wide text-[#667085]">Siapkan</span><strong className="mt-1 block text-lg text-[#10204f]">{currentRules.persiapan} dtk</strong></div>
+                    <div className="min-w-0 rounded-2xl bg-[#f8fafc] px-3 py-3 text-center ring-1 ring-[#e5e7eb]"><span className="block text-[10px] font-black uppercase tracking-wide text-[#667085]">Jawab</span><strong className="mt-1 block text-lg text-[#10204f]">{currentRules.jawab} dtk</strong></div>
+                  </div>
+                </div>
+                <div className="rounded-[18px] border border-[#e5e7eb] bg-[#fbfbfd] p-5">
+                  <div className="text-sm font-extrabold text-[#667085]">Tingkat Kesulitan</div>
+                  <div className="mt-3 grid gap-2 md:grid-cols-3">
                     {tingkatKesulitan.map((item) => (
-                      <button
-                        key={item.nama}
-                        type="button"
-                        className={`flex-1 rounded-xl py-3 text-sm font-black transition-all ${level.nama === item.nama ? "bg-[#10204f] text-white shadow-lg shadow-[#10204f]/20" : "bg-white text-slate-500 ring-1 ring-slate-200 hover:ring-slate-300"}`}
-                        onClick={() => setLevel(item)}
-                      >
-                        {item.nama}
+                      <button key={item.nama} type="button" className={`rounded-xl px-4 py-3 text-left text-sm font-extrabold transition ${level.nama === item.nama ? "bg-[#10204f] text-white shadow-lg shadow-[#10204f]/20" : "bg-white text-[#344054] ring-1 ring-[#d0d5dd]"}`} onClick={() => setLevel(item)}>
+                        <span className="block">{item.nama}</span>
+                        <span className={`mt-1 block text-xs font-semibold ${level.nama === item.nama ? "text-white/70" : "text-[#667085]"}`}>{item.deskripsi}</span>
                       </button>
                     ))}
                   </div>
                 </div>
-
-                <div className="rounded-[40px] border border-[#f2d7b8] bg-[#fffaf3] p-10 shadow-sm relative overflow-hidden">
-                  <div className="relative z-10">
-                    <div className="flex items-center gap-5 mb-8">
-                      <div className="h-16 w-16 rounded-3xl bg-[#d2a06b] flex items-center justify-center text-white text-3xl shadow-xl shadow-[#d2a06b]/20">{modeCepat ? '⚡' : simulasi.personaIcon}</div>
-                      <div>
-                        <div className="text-[10px] font-black uppercase tracking-[0.2em] text-[#d2a06b] mb-1">Simulasi Briefing</div>
-                        <h3 className="text-2xl font-black text-[#10204f] uppercase tracking-tight m-0">{modeCepat ? "Tantangan Respon Cepat" : simulasi.nama}</h3>
-                      </div>
-                    </div>
-                    
-                    <div className="mb-8">
-                      <div className="text-[10px] font-black text-[#667085] uppercase tracking-widest mb-3">Tujuan Latihan</div>
-                      <p className="text-base font-bold leading-relaxed text-[#10204f]">
-                        {modeCepat 
-                          ? "Latih spontanitas maksimal dengan menjawab pertanyaan acak dalam waktu terbatas."
-                          : `Anda akan mengikuti simulasi ${simulasi.nama.toLowerCase()}. Jawablah setiap pertanyaan dari ${simulasi.persona} secara terstruktur and profesional.`}
-                      </p>
-                    </div>
-
-                    <div className="mb-8">
-                      <div className="text-[10px] font-black text-[#667085] uppercase tracking-widest mb-4">Target Kompetensi</div>
-                      <div className="flex flex-wrap gap-2">
-                        {(modeCepat ? ["Spontanitas", "Kecepatan", "Improvisasi", "Ketajaman"] : simulasi.fokus).map(f => (
-                          <span key={f} className="rounded-xl bg-white border border-[#f2d7b8] px-4 py-2 text-xs font-black text-[#10204f]">✓ {f}</span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mb-10 grid grid-cols-3 gap-4">
-                      <div className="text-center">
-                        <span className="text-[10px] font-black text-[#667085] uppercase block mb-1">Pertanyaan</span>
-                        <strong className="text-xl text-[#10204f]">{currentRules.jumlah}</strong>
-                      </div>
-                      <div className="text-center border-x border-[#f2d7b8]">
-                        <span className="text-[10px] font-black text-[#667085] uppercase block mb-1">Persiapan</span>
-                        <strong className="text-xl text-[#10204f]">{currentRules.persiapan}s</strong>
-                      </div>
-                      <div className="text-center">
-                        <span className="text-[10px] font-black text-[#667085] uppercase block mb-1">Menjawab</span>
-                        <strong className="text-xl text-[#10204f]">{currentRules.jawab}s</strong>
-                      </div>
-                    </div>
-
-                    <div className="space-y-4">
-                      <button 
-                        className="btn btn-primary w-full py-5 text-2xl font-black shadow-2xl shadow-[#d2a06b]/40 hover:scale-[1.02] active:scale-[0.98] transition-all"
-                        onClick={startSimulationFlow}
-                      >
-                        🎯 MULAI SIMULASI
-                      </button>
-                      <p className="text-center text-[11px] font-black text-[#667085] uppercase tracking-wider">Siapkan mikrofon Anda sebelum memulai</p>
-                    </div>
-                  </div>
-                  <div className="absolute -right-10 -bottom-10 text-[200px] font-black opacity-[0.03] pointer-events-none">{simulasi.personaIcon}</div>
-                </div>
               </div>
-            </div>
+              <div className="flex flex-col gap-4 border-t border-[#e5e7eb] p-6 lg:flex-row lg:items-center lg:justify-between">
+                <p className="text-sm font-semibold leading-6 text-[#667085]">Pastikan mikrofon aktif. Kamu akan diberi waktu untuk berpikir sebelum mulai menjawab.</p>
+                <button className="btn btn-primary shrink-0 px-8 py-4 text-lg font-black shadow-xl shadow-[#d2a06b]/20" onClick={startSimulationFlow}>Mulai Tantangan</button>
+              </div>
+            </section>
           </div>
         );
       }
@@ -2853,6 +2851,9 @@ $practiceScripts = [
       const [currentStep, setCurrentStep] = useState(0);
       const [cue, setCue] = useState(null); // { type: 'JEDA' | 'TEKANAN', text: string }
 
+      const levelLabels = { Beginner: 'Pemula', Intermediate: 'Menengah', Advanced: 'Lanjutan' };
+      const levelLabel = (levelName) => levelLabels[levelName] || levelName;
+
       const mediaRecorderRef = useRef(null);
       const streamRef = useRef(null);
       const chunksRef = useRef([]);
@@ -2955,7 +2956,7 @@ $practiceScripts = [
         formData.append("topic", activeScript.title);
         formData.append("script_title", activeScript.title);
         formData.append("category", activeCategory);
-        formData.append("level_name", activeLevel);
+        formData.append("level_name", levelLabel(activeLevel));
         formData.append("duration", elapsed);
         formData.append("audio", recordedBlob, "practice.webm");
 
@@ -3061,7 +3062,7 @@ $practiceScripts = [
                       <span className="flex items-center gap-2 rounded-full bg-red-500/20 px-3 py-1 text-xs font-black text-red-400">
                         <span className="recording-dot"></span> SEDANG MEREKAM
                       </span>
-                      <span className="text-sm font-bold opacity-60">{activeCategory} • {activeLevel}</span>
+                      <span className="text-sm font-bold opacity-60">{activeCategory} • {levelLabel(activeLevel)}</span>
                     </div>
                     <h2 className="mt-2 text-2xl font-black">{activeScript.title}</h2>
                   </div>
@@ -3171,7 +3172,7 @@ $practiceScripts = [
                         <div className="grid grid-cols-2 gap-3">
                           <div className="score-item border-none bg-white p-3 rounded-2xl">
                             <span className="text-[10px] uppercase font-black text-[#667085]">Level</span>
-                            <strong className="text-sm block">{activeLevel}</strong>
+                            <strong className="text-sm block">{levelLabel(activeLevel)}</strong>
                           </div>
                           <div className="score-item border-none bg-white p-3 rounded-2xl">
                             <span className="text-[10px] uppercase font-black text-[#667085]">Status</span>
@@ -3239,42 +3240,45 @@ $practiceScripts = [
       }
 
       return (
-        <div className="panel">
-          <div className="panel-title">
+        <div className="space-y-6">
+          <div className="camera-card p-6">
             <div>
-              <h2>Guided Speaking Practice</h2>
-              <p>Pilih kategori, pilih naskah, dan masuk ke mode teleprompter untuk latihan profesional.</p>
+              <div className="text-sm font-black uppercase tracking-wide text-[#d2a06b]">Rekam Suara</div>
+              <h2 className="mt-2 text-3xl font-extrabold text-[#10204f]">Latihan membaca dengan panduan</h2>
+              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-[#667085]">Pilih kategori dan naskah, lalu rekam suaramu sambil mengikuti panduan jeda serta penekanan kalimat.</p>
             </div>
           </div>
 
-          <div className="coach-strip">
-            <img src="assets/jjjj.png" alt="Coach TalkLab" />
+          <div className="camera-card p-5">
             <div>
               <strong>{voiceMentorInfo ? `Mentor: ${voiceMentorInfo.name}` : 'Siap latihan suara?'}</strong>
               <span>Gunakan mode teleprompter untuk membantumu fokus pada artikulasi dan intonasi.</span>
             </div>
           </div>
 
-          <div className="category-grid">
+          <div>
+            <div className="mb-3 text-sm font-black uppercase tracking-wide text-[#d2a06b]">Pilih kategori</div>
+            <div className="grid gap-3 md:grid-cols-2">
             {practiceScripts.map((group) => (
               <button
                 key={group.category}
-                className={`category-btn ${activeCategory === group.category ? 'active' : ''}`}
+                className={`camera-card interactive p-4 text-left transition ${activeCategory === group.category ? 'border-[#d2a06b] bg-[#fffaf3]' : ''}`}
                 onClick={() => { setActiveCategory(group.category); setScriptIndex(0); }}
               >
                 {group.category}
               </button>
             ))}
+            </div>
           </div>
 
-          <div className="script-layout">
+          <div className="camera-card p-6">
             <article className="script-card">
-              <div className="topic-label">Training Script</div>
+              <div className="topic-label">Naskah Terpilih</div>
               <h3 className="script-title">{activeScript.title}</h3>
               <div className="script-meta">
                 <span className="badge">Kategori: {activeCategory}</span>
                 <span className="badge">Durasi: {activeScript.duration} Detik</span>
-                <span className="badge">Level: {activeLevel}</span>
+                <span className="badge">Level: {levelLabel(activeLevel)}</span>
               </div>
               <div className="script-text line-clamp-6 opacity-60">
                 {activeScript.text}
@@ -3284,8 +3288,8 @@ $practiceScripts = [
               </div>
             </article>
 
-            <aside className="guide-card">
-              <h3>Speaking Guide</h3>
+            <aside className="guide-card mt-4">
+              <h3>Panduan Berbicara</h3>
               <ul className="guide-list">
                 <li>Baca dengan suara jelas</li>
                 <li>Berikan jeda pada tanda [JEDA]</li>
@@ -3295,7 +3299,7 @@ $practiceScripts = [
             </aside>
           </div>
 
-          <div className="control-grid">
+          <div className="camera-card p-6">
             <div className="control-box">
               <h3>Tingkat Latihan</h3>
               <div className="duration-options">
@@ -3305,7 +3309,7 @@ $practiceScripts = [
                     className={`duration-btn ${activeLevel === l ? 'active' : ''}`}
                     onClick={() => { setActiveLevel(l); setScriptIndex(0); }}
                   >
-                    {l}
+                    {levelLabel(l)}
                   </button>
                 ))}
               </div>
