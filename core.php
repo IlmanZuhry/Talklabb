@@ -1216,7 +1216,6 @@ class manz{
 
 	$fileInfo = finfo_open(FILEINFO_MIME_TYPE);
 	$mimeType = $fileInfo ? finfo_file($fileInfo, $_FILES['audio']['tmp_name']) : false;
-	
 	$allowedAudioTypes = ['audio/webm', 'video/webm'];
 	if (!in_array($mimeType, $allowedAudioTypes, true)) {
 		http_response_code(400);
