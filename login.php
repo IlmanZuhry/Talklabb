@@ -1,7 +1,9 @@
 <?php
 require_once 'core.php';
 $app = new manz();
-$error = '';
+$app->ensureSession();
+$error = $_SESSION['google_login_error'] ?? '';
+unset($_SESSION['google_login_error']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
@@ -120,23 +122,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <button type="submit" class="btn-login">Masuk</button>
 
                     <p class="register-text">Belum punya akun? <a href="regis.php">Daftar sekarang</a></p>
+                </form>
             </div>
 
             <div class="login-options">
-                <button class="btn-social google">
+                <a class="btn-social google" href="google_login.php">
                     <img class="social-icon" src="assets/google.png" alt="">
                     <span>Login dengan Google</span>
-                </button>
-
-                <button class="btn-social facebook">
-                    <img class="social-icon" src="assets/fb.png" alt="">
-                    <span>Login dengan Facebook</span>
-                </button>
-
-                <button class="btn-social email">
-                    <img class="social-icon" src="assets/email.png" alt="">
-                    <span>Login dengan E-mail</span>
-                </button>
+                </a>
 
             </div>
 
