@@ -12,6 +12,7 @@ class manz{
 			echo"Koneksi gagal:".mysqli_connect_error();
 		}
 		$this->ensureUserBioColumn();
+		$this->ensureGoogleAuthColumns();
 		$this->ensureCommunityPostsTable();
 		$this->ensureLikesAndCommentsTable();
 		$this->ensurePracticeTables();
@@ -82,6 +83,42 @@ class manz{
 			return mysqli_fetch_assoc($res);
 		}
 		return false;
+	}
+
+	// Ambil pengguna yang telah ditautkan ke akun Google tertentu.
+	public function getUserByGoogleSub($googleSub){
+		$googleSubEsc = mysqli_real_escape_string($this->koneksi, $googleSub);
+		$res = mysqli_query($this->koneksi, "SELECT * FROM users WHERE Google_Sub = '$googleSubEsc' LIMIT 1");
+		if ($res && mysqli_num_rows($res) > 0) {
+			return mysqli_fetch_assoc($res);
+		}
+		return false;
+	}
+
+	// Buat akun lokal untuk pengguna yang baru pertama kali masuk dengan Google.
+	public function createGoogleUser($googleSub, $email, $name, $photo = ''){
+		$googleSubEsc = mysqli_real_escape_string($this->koneksi, $googleSub);
+		$emailEsc = mysqli_real_escape_string($this->koneksi, $email);
+		$nameEsc = mysqli_real_escape_string($this->koneksi, $name ?: 'Pengguna Google');
+		$photoEsc = mysqli_real_escape_string($this->koneksi, $photo);
+		$baseUsername = preg_replace('/[^a-zA-Z0-9_]/', '', strstr($email, '@', true) ?: 'googleuser');
+		$baseUsername = substr($baseUsername ?: 'googleuser', 0, 42);
+		$username = $baseUsername;
+		$number = 1;
+		do {
+			$usernameEsc = mysqli_real_escape_string($this->koneksi, $username);
+			$exists = mysqli_query($this->koneksi, "SELECT 1 FROM users WHERE Username = '$usernameEsc' LIMIT 1");
+			if (!$exists || mysqli_num_rows($exists) === 0) break;
+			$number++;
+			$username = substr($baseUsername, 0, 50 - strlen((string) $number)) . $number;
+		} while ($number < 10000);
+
+		$id = $this->generateId();
+		$randomPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_BCRYPT);
+		$sql = "INSERT INTO users (Id_User, Nama, Tempat_Lahir, Tanggal_Lahir, Username, Password, Foto, Google_Sub, Email)
+			VALUES ('$id', '$nameEsc', '', '1970-01-01', '$usernameEsc', '$randomPassword', '$photoEsc', '$googleSubEsc', '$emailEsc')";
+		if (!mysqli_query($this->koneksi, $sql)) return false;
+		return $this->getUserById($id);
 	}
 
 	// Set variabel session PHP dari data user
@@ -214,6 +251,20 @@ class manz{
 		$check = mysqli_query($this->koneksi, "SHOW COLUMNS FROM users LIKE 'Bio'");
 		if ($check && mysqli_num_rows($check) === 0) {
 			mysqli_query($this->koneksi, "ALTER TABLE users ADD COLUMN Bio VARCHAR(160) NOT NULL DEFAULT 'yang penting bicara aja dulu' AFTER Foto");
+		}
+	}
+
+	private function ensureGoogleAuthColumns(){
+		$table = mysqli_query($this->koneksi, "SHOW TABLES LIKE 'users'");
+		if (!$table || mysqli_num_rows($table) === 0) return;
+
+		$googleSub = mysqli_query($this->koneksi, "SHOW COLUMNS FROM users LIKE 'Google_Sub'");
+		if ($googleSub && mysqli_num_rows($googleSub) === 0) {
+			mysqli_query($this->koneksi, "ALTER TABLE users ADD COLUMN Google_Sub VARCHAR(255) NULL UNIQUE AFTER Password");
+		}
+		$email = mysqli_query($this->koneksi, "SHOW COLUMNS FROM users LIKE 'Email'");
+		if ($email && mysqli_num_rows($email) === 0) {
+			mysqli_query($this->koneksi, "ALTER TABLE users ADD COLUMN Email VARCHAR(255) NULL AFTER Google_Sub");
 		}
 	}
 
