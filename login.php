@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <img class="eye-toggle" id="toggle-eye" src="icon/pw.svg" style="width:32px; height:32px;">
                     </div>
 
-                    <a class="lost-password" href="#">Lupa kata sandi?</a>
+                    <a class="lost-password" href="forgot_password.php">Lupa kata sandi?</a>
                     <button type="submit" class="btn-login">Masuk</button>
 
                     <p class="register-text">Belum punya akun? <a href="regis.php">Daftar sekarang</a></p>

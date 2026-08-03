@@ -85,6 +85,51 @@ class manz{
 		return false;
 	}
 
+	// Atur ulang kata sandi setelah data identitas dasar pengguna terverifikasi.
+	public function resetPasswordByIdentity($username, $tempatLahir, $tanggalLahir, $newPassword){
+		$stmt = mysqli_prepare($this->koneksi, 'SELECT Id_User FROM users WHERE Username = ? AND Tempat_Lahir = ? AND Tanggal_Lahir = ? LIMIT 1');
+		if (!$stmt) return false;
+
+		mysqli_stmt_bind_param($stmt, 'sss', $username, $tempatLahir, $tanggalLahir);
+		mysqli_stmt_execute($stmt);
+		$result = mysqli_stmt_get_result($stmt);
+		$user = $result ? mysqli_fetch_assoc($result) : null;
+		mysqli_stmt_close($stmt);
+
+		if (!$user) return false;
+
+		$passwordHash = password_hash($newPassword, PASSWORD_BCRYPT);
+		$update = mysqli_prepare($this->koneksi, 'UPDATE users SET Password = ? WHERE Id_User = ?');
+		if (!$update) return false;
+		mysqli_stmt_bind_param($update, 'ss', $passwordHash, $user['Id_User']);
+		$success = mysqli_stmt_execute($update);
+		mysqli_stmt_close($update);
+		return $success;
+	}
+
+	// Cari akun untuk tahap verifikasi pemulihan kata sandi. Tidak mengubah data akun.
+	public function getUserIdByIdentity($username, $tempatLahir, $tanggalLahir){
+		$stmt = mysqli_prepare($this->koneksi, 'SELECT Id_User FROM users WHERE Username = ? AND Tempat_Lahir = ? AND Tanggal_Lahir = ? LIMIT 1');
+		if (!$stmt) return false;
+		mysqli_stmt_bind_param($stmt, 'sss', $username, $tempatLahir, $tanggalLahir);
+		mysqli_stmt_execute($stmt);
+		$result = mysqli_stmt_get_result($stmt);
+		$user = $result ? mysqli_fetch_assoc($result) : null;
+		mysqli_stmt_close($stmt);
+		return $user['Id_User'] ?? false;
+	}
+
+	// Hanya kolom Password yang diperbarui; data pendaftaran lainnya tetap utuh.
+	public function updatePasswordByUserId($userId, $newPassword){
+		$passwordHash = password_hash($newPassword, PASSWORD_BCRYPT);
+		$stmt = mysqli_prepare($this->koneksi, 'UPDATE users SET Password = ? WHERE Id_User = ?');
+		if (!$stmt) return false;
+		mysqli_stmt_bind_param($stmt, 'ss', $passwordHash, $userId);
+		$success = mysqli_stmt_execute($stmt);
+		mysqli_stmt_close($stmt);
+		return $success;
+	}
+
 	// Ambil pengguna yang telah ditautkan ke akun Google tertentu.
 	public function getUserByGoogleSub($googleSub){
 		$googleSubEsc = mysqli_real_escape_string($this->koneksi, $googleSub);
