@@ -3,6 +3,13 @@ require_once 'core.php';
 if (session_status() == PHP_SESSION_NONE) session_start();
 $app = new manz();
 $currentUser = $app->getCurrentUser();
+$learningProgress = [
+    'percent' => 0,
+    'completed_videos' => 0,
+    'total_videos' => 0,
+    'completed_materials' => 0,
+    'total_materials' => 0
+];
 
 // Function to get time ago in Indonesian
 function getTimeAgoInIndonesian($dateString) {
@@ -27,6 +34,8 @@ function getTimeAgoInIndonesian($dateString) {
 $recentActivities = [];
 
 if ($currentUser) {
+        $learningProgress = $app->getOverallMaterialProgress($currentUser['Id_User']);
+
         // Get latest practice sessions
         $practiceHistory = $app->getPracticeHistory($currentUser['Id_User'], 5);
         foreach ($practiceHistory as $practice) {
@@ -105,6 +114,28 @@ usort($recentActivities, function($a, $b) {
 
 // Limit to 5 latest activities
 $recentActivities = array_slice($recentActivities, 0, 5);
+
+$progressPercent = (int) ($learningProgress['percent'] ?? 0);
+$progressPercent = max(0, min($progressPercent, 100));
+$completedVideos = (int) ($learningProgress['completed_videos'] ?? 0);
+$totalVideos = (int) ($learningProgress['total_videos'] ?? 0);
+$completedMaterials = (int) ($learningProgress['completed_materials'] ?? 0);
+$totalMaterials = (int) ($learningProgress['total_materials'] ?? 0);
+
+if (!$currentUser) {
+    $progressMessage = 'Login untuk menyimpan progres belajarmu';
+} elseif ($totalVideos === 0) {
+    $progressMessage = 'Belum ada video materi yang tersedia';
+} elseif ($completedVideos === 0) {
+    $progressMessage = 'Kamu belum menyelesaikan materi apapun';
+} elseif ($progressPercent >= 100) {
+    $progressMessage = 'Hebat, semua materi sudah kamu selesaikan';
+} else {
+    $progressMessage = $completedVideos . ' dari ' . $totalVideos . ' video selesai';
+    if ($totalMaterials > 0) {
+        $progressMessage .= ' (' . $completedMaterials . ' dari ' . $totalMaterials . ' materi lengkap)';
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -133,11 +164,11 @@ $recentActivities = array_slice($recentActivities, 0, 5);
 
                 <div class="progress-box">
                     <span class="label">Progres Belajar</span>
-                    <span class="percent">0%</span>
+                    <span class="percent"><?= $progressPercent ?>%</span>
                     <div class="progress-bar">
-                        <div class="fill"></div>
+                        <div class="fill" style="width: <?= $progressPercent ?>%;"></div>
                     </div>
-                    <p>Kamu belum menyelesaikan tugas apapun</p>
+                    <p><?= htmlspecialchars($progressMessage) ?></p>
                 </div>
 
                 <button class="btn-primary" onclick="window.location.href='Materi.php'">Mulai Belajar</button>
