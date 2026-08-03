@@ -1683,6 +1683,64 @@ public function handleSaveAiFeedback($currentUser){
 		return count($completedIds);
 	}
 
+	public function getMaterialProgress($userId, $materialId){
+		$videos = $this->getMaterialVideos($materialId);
+		$total = count($videos);
+		if ($total <= 0) return 0;
+
+		$completed = $this->getMaterialProgressCount($userId, $materialId);
+		$completed = max(0, min($completed, $total));
+
+		return (int) round(($completed / $total) * 100);
+	}
+
+	public function getOverallMaterialProgress($userId){
+		$userIdEsc = mysqli_real_escape_string($this->koneksi, $userId);
+
+		$totalVideos = 0;
+		$totalRes = mysqli_query($this->koneksi, "SELECT COUNT(*) AS total FROM material_videos");
+		if ($totalRes) {
+			$row = mysqli_fetch_assoc($totalRes);
+			$totalVideos = (int) ($row['total'] ?? 0);
+		}
+
+		$completedVideos = 0;
+		$completedRes = mysqli_query($this->koneksi, "SELECT COUNT(DISTINCT p.video_id) AS total
+			FROM material_video_progress p
+			JOIN material_videos v ON p.video_id = v.id
+			WHERE p.user_id = '$userIdEsc'");
+		if ($completedRes) {
+			$row = mysqli_fetch_assoc($completedRes);
+			$completedVideos = (int) ($row['total'] ?? 0);
+		}
+
+		$totalMaterials = 0;
+		$completedMaterials = 0;
+		$materials = $this->getMaterials();
+		foreach ($materials as $material) {
+			$videos = $this->getMaterialVideos($material['id']);
+			$total = count($videos);
+			if ($total <= 0) continue;
+
+			$totalMaterials++;
+			$completed = $this->getMaterialProgressCount($userId, $material['id']);
+			if ($completed >= $total) {
+				$completedMaterials++;
+			}
+		}
+
+		$completedVideos = max(0, min($completedVideos, $totalVideos));
+		$percent = $totalVideos > 0 ? (int) round(($completedVideos / $totalVideos) * 100) : 0;
+
+		return [
+			'percent' => $percent,
+			'completed_videos' => $completedVideos,
+			'total_videos' => $totalVideos,
+			'completed_materials' => $completedMaterials,
+			'total_materials' => $totalMaterials
+		];
+	}
+
 	public function saveVideoProgress($userId, $videoId){
 		$userIdEsc = mysqli_real_escape_string($this->koneksi, $userId);
 		$videoIdInt = (int) $videoId;
